@@ -75,10 +75,13 @@ def _extract_xlsx(file_path: Path, n_chars: int) -> str:
     parts: list[str] = []
     try:
         for ws in wb.worksheets:
-            parts.append(f"[表: {ws.title}]")
+            sheet_has_text = False
             for row in ws.iter_rows(max_row=30, values_only=True):
                 cells = [str(c) for c in row if c is not None]
-                if cells:
+                if any(cell.strip() for cell in cells):
+                    if not sheet_has_text:
+                        parts.append(f"[表: {ws.title}]")
+                        sheet_has_text = True
                     parts.append(" | ".join(cells))
                 if sum(len(p) for p in parts) >= n_chars:
                     break
