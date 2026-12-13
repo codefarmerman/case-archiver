@@ -87,6 +87,29 @@ def test_unreadable_txt_warns_and_next_file_still_extracts(tmp_path, extractor_w
     assert f"提取文本失败 {unreadable.name}:" in extractor_warnings.messages[0]
 
 
+@pytest.mark.parametrize(
+    ("payload", "expected"),
+    [
+        (b"\xff\xfe", ""),
+        ("样例 café\r\n".encode("utf-8") + b"\xff\r" + "尾行".encode("utf-8"), "样例 café\n\n尾行"),
+    ],
+    ids=["invalid-only", "recover-valid-text"],
+)
+def test_invalid_utf8_warns_and_next_file_still_extracts(tmp_path, extractor_warnings, payload, expected):
+    invalid = tmp_path / "非法内容.txt"
+    invalid.write_bytes(payload)
+    good = tmp_path / "后续文件.txt"
+    good_text = "后续文本：DEMO-09 \ufffd"
+    good.write_text(good_text, encoding="utf-8")
+
+    assert extract_sample(invalid) == expected
+    assert extract_sample(good) == good_text
+    assert len(extractor_warnings.messages) == 1
+    assert extractor_warnings.records[0].levelno == logging.WARNING
+    assert invalid.name in extractor_warnings.messages[0]
+    assert "UTF-8" in extractor_warnings.messages[0]
+
+
 def test_ofd(tmp_path):
     """构造一个最小 OFD（zip + Content.xml with TextCode）。"""
     p = tmp_path / "电子公文.ofd"
