@@ -34,7 +34,7 @@ def extract_sample(file_path: Path, n_chars: int = DEFAULT_CHARS, max_pages: int
         if suffix == ".docx":
             return _extract_docx(file_path, n_chars)
         if suffix in (".txt", ".md"):
-            return file_path.read_text(encoding="utf-8", errors="ignore")[:n_chars]
+            return _extract_plain_text(file_path, n_chars)
         if suffix == ".xlsx":
             return _extract_xlsx(file_path, n_chars)
         if suffix == ".ofd":
@@ -50,6 +50,18 @@ def extract_sample(file_path: Path, n_chars: int = DEFAULT_CHARS, max_pages: int
 
 
 # ---------------- 各格式实现 ----------------
+
+
+def _extract_plain_text(file_path: Path, n_chars: int) -> str:
+    raw = file_path.read_bytes()
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        log.warning("提取文本时跳过无效 UTF-8 字节: %s", file_path.name)
+        text = raw.decode("utf-8", errors="ignore")
+    # 保留 read_text 的通用换行转换。
+    return text.replace("\r\n", "\n").replace("\r", "\n")[:n_chars]
+
 
 def _extract_pdf(file_path: Path, n_chars: int, max_pages: int) -> str:
     import pdfplumber
@@ -75,10 +87,13 @@ def _extract_xlsx(file_path: Path, n_chars: int) -> str:
     parts: list[str] = []
     try:
         for ws in wb.worksheets:
-            parts.append(f"[表: {ws.title}]")
+            sheet_has_text = False
             for row in ws.iter_rows(max_row=30, values_only=True):
                 cells = [str(c) for c in row if c is not None]
-                if cells:
+                if any(cell.strip() for cell in cells):
+                    if not sheet_has_text:
+                        parts.append(f"[表: {ws.title}]")
+                        sheet_has_text = True
                     parts.append(" | ".join(cells))
                 if sum(len(p) for p in parts) >= n_chars:
                     break
